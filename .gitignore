@@ -1,0 +1,38 @@
+# --- Build Rust ---
+/target
+/dist
+
+# --- Exe produit par build.bat (à publier via les Releases, pas dans le dépôt) ---
+/SaveManager.exe
+
+# --- Réglages locaux de l'app (créés à côté de l'exe) ---
+SaveManager.json
+SaveManager.json.bad
+*.json.bad
+
+# --- Fichiers temporaires de l'app / tests ---
+*.part
+.staging-*
+/SaveManager/
+
+# --- Saves de test : ne jamais publier de vraies saves ---
+/saves/
+/7952987A/
+*.zip
+
+# --- Windows ---
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# --- Éditeurs / IDE ---
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+*.user
+
+# --- Divers ---
+*.log
+*.pdb
