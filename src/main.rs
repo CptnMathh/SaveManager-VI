@@ -853,7 +853,7 @@ impl App {
         let lang = self.lang;
         let dim = self.busy();
         let mut action: Option<RowAction> = None;
-        let stem = z.name.trim_end_matches(".zip").to_string();
+        let stem = saves::strip_zip(&z.name);
         let exact = active == Some(false);
         let editing_here = self.renaming.as_ref().is_some_and(|r| r.path == z.path);
         let mut renaming = self.renaming.take();
@@ -1119,7 +1119,7 @@ impl App {
             }
             Some(RowAction::StartRename(z)) => {
                 if !self.refuse_if_busy() {
-                    let stem = z.name.trim_end_matches(".zip").to_string();
+                    let stem = saves::strip_zip(&z.name);
                     self.renaming = Some(Renaming {
                         path: z.path,
                         text: stem,
@@ -1275,8 +1275,8 @@ fn outcome_text(lang: Lang, out: &Outcome) -> String {
             ArchiveOutcome::Archived { name, .. } => fmt(lang, Key::OkBackup, &[name]),
             ArchiveOutcome::New(n) => fmt(lang, Key::OkArchivedNew, &[n]),
         },
-        Outcome::Imported(n) => fmt(lang, Key::OkImport, &[n.trim_end_matches(".zip")]),
-        Outcome::Renamed(n) => fmt(lang, Key::OkRenamed, &[n.trim_end_matches(".zip")]),
+        Outcome::Imported(n) => fmt(lang, Key::OkImport, &[&saves::strip_zip(n)]),
+        Outcome::Renamed(n) => fmt(lang, Key::OkRenamed, &[&saves::strip_zip(n)]),
     }
 }
 

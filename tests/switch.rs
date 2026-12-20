@@ -1018,3 +1018,91 @@ fn two_players_and_a_cheat_save_each_get_their_progress_back() {
     let zips: Vec<String> = names(&layout.saves);
     assert_eq!(zips, vec!["Cheat.zip", "Jordanne.zip", "Math.zip"]);
 }
+
+#[test]
+fn loading_the_save_that_is_already_active_extracts_nothing() {
+    let (_root, layout) = setup();
+    let mut e = Engine::new();
+    let j = jason(&layout);
+    load(&mut e, &layout, &j).unwrap();
+    let before = read_tree(&layout.live);
+    let mut steps = Vec::new();
+    let out = e
+        .load(&layout, &j, &mut |s, _| steps.push(s))
+        .unwrap();
+    assert_eq!(out.archived, Archived::AlreadyActive);
+    assert!(!steps.contains(&Step::Extract), "{steps:?}");
+    assert_eq!(read_tree(&layout.live), before);
+    assert_eq!(names(&layout.current), Vec::<String>::new());
+}
+
+#[test]
+fn zip_extension_is_removed_once_and_in_any_case() {
+    assert_eq!(saves::strip_zip("Jason.zip"), "Jason");
+    assert_eq!(saves::strip_zip("Jason.ZIP"), "Jason");
+    assert_eq!(saves::strip_zip("a.zip.zip"), "a.zip");
+    assert_eq!(saves::strip_zip("zip"), "zip");
+    assert_eq!(saves::strip_zip("é.zip"), "é");
+    assert_eq!(saves::strip_zip("日本"), "日本");
+}
+
+/// Le joueur glisse un .zip dans le dossier Saves avec l'Explorateur :
+/// l'app doit le voir au prochain scan, et il doit se charger.
+#[test]
+fn a_zip_dropped_by_hand_in_saves_is_scanned_and_works() {
+    let (_root, layout) = setup();
+    let mut e = Engine::new();
+    assert!(snap(&mut e, &layout).saves.is_empty());
+
+    // Zips posés à la main : noms variés, extension en majuscules, zip
+    // fait depuis le dossier 7952987A, et des fichiers qui ne sont pas des saves.
+    make_zip(&layout.saves.join("Mathieu 100%.zip"), &CORE);
+    let mut from_game_folder: Entries = CORE
+        .iter()
+        .map(|(n, d)| (format!("7952987A/saves/{n}"), d.to_vec()))
+        .collect();
+    from_game_folder.push(("7952987A/menu_style.ini".into(), b"style".to_vec()));
+    make_zip_owned(&layout.saves.join("Copie Jordanne.ZIP"), &from_game_folder);
+    fs::write(layout.saves.join("notes.txt"), b"hello").unwrap();
+    fs::write(layout.saves.join("Brouillon.zip.part"), b"x").unwrap();
+    fs::create_dir_all(layout.saves.join("Sous-dossier")).unwrap();
+    make_zip(&layout.saves.join("Sous-dossier").join("Ignorée.zip"), &CORE);
+
+    let s = snap(&mut e, &layout);
+    let found: Vec<&str> = s.saves.iter().map(|z| z.name.as_str()).collect();
+    assert_eq!(found, vec!["Copie Jordanne.ZIP", "Mathieu 100%.zip"]);
+    assert!(s.saves.iter().all(|z| z.fingerprint.is_some() && z.entries == Some(2)));
+    // Même contenu, deux zips : ce sont bien les mêmes saves.
+    assert_eq!(s.saves[0].fingerprint, s.saves[1].fingerprint);
+
+    // Ils se chargent, et le gestionnaire sait laquelle est active.
+    let z = s.saves[1].path.clone();
+    load(&mut e, &layout, &z).unwrap();
+    assert!(matches!(status(&mut e, &layout), LiveStatus::Saved(_)));
+    let z = snap(&mut e, &layout).saves[0].path.clone();
+    load(&mut e, &layout, &z).unwrap();
+    assert_eq!(read_tree(&layout.live).len(), 2);
+}
+
+/// Un zip en cours de copie (incomplet) est signalé, puis accepté dès
+/// que la copie est terminée, sans relancer l'app.
+#[test]
+fn a_zip_still_being_copied_becomes_valid_when_the_copy_ends() {
+    let (_root, layout) = setup();
+    let mut e = Engine::new();
+    let full = layout.saves.join("Full.zip");
+    make_zip(&full, &[("0009/a.bin", &[9u8; 20_000])]);
+    let bytes = fs::read(&full).unwrap();
+    fs::remove_file(&full).unwrap();
+
+    let target = layout.saves.join("Nouvelle.zip");
+    fs::write(&target, &bytes[..bytes.len() / 3]).unwrap();
+    let z = snap(&mut e, &layout).saves[0].clone();
+    assert!(z.fingerprint.is_none() && z.entries.is_none());
+    assert!(load(&mut e, &layout, &z.path).is_err());
+
+    fs::write(&target, &bytes).unwrap();
+    let z = snap(&mut e, &layout).saves[0].clone();
+    assert!(z.fingerprint.is_some() && z.entries == Some(1));
+    load(&mut e, &layout, &z.path).unwrap();
+}

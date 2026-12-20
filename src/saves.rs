@@ -579,8 +579,14 @@ fn file_name(p: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn strip_zip(name: &str) -> String {
-    name.strip_suffix(".zip").unwrap_or(name).to_string()
+/// Le nom sans son extension « .zip » (une seule fois, majuscules ou non).
+pub fn strip_zip(name: &str) -> String {
+    match name.len().checked_sub(4) {
+        Some(cut) if name.is_char_boundary(cut) && name[cut..].eq_ignore_ascii_case(".zip") => {
+            name[..cut].to_string()
+        }
+        _ => name.to_string(),
+    }
 }
 
 fn file_stem(p: &Path) -> String {
@@ -972,13 +978,14 @@ pub fn extract_zip(
             if let Some(p) = out.parent() {
                 fs::create_dir_all(p).map_err(|err| format!("{} : {err}", p.display()))?;
             }
-            let mut data = Vec::with_capacity(entry.size() as usize);
-            entry
-                .read_to_end(&mut data)
-                .map_err(|err| format!("lecture de {} : {err}", e.rel.display()))?;
-            fs::write(&out, &data).map_err(|err| format!("{} : {err}", out.display()))?;
+            // Copie en flux : la taille annoncée par le zip n'est jamais
+            // utilisée pour réserver de la mémoire.
+            let mut dest_file =
+                fs::File::create(&out).map_err(|err| format!("{} : {err}", out.display()))?;
+            let n = io::copy(&mut entry, &mut dest_file)
+                .map_err(|err| format!("écriture de {} : {err}", e.rel.display()))?;
             files += 1;
-            bytes += data.len() as u64;
+            bytes += n;
         }
         report((n + 1) as f32 / total);
     }
@@ -1124,6 +1131,22 @@ pub fn clean_zip_stem(input: &str) -> Option<String> {
 
 /// Le nom proposé pour une save inconnue : la date de sa dernière
 /// modification.
+/// Retient le nom de la save active (sans rien changer d'autre).
+fn remember_active(layout: &Layout, name: &str, last_modified: Option<SystemTime>) {
+    let baseline = last_modified
+        .map(secs)
+        .unwrap_or_else(|| secs(SystemTime::now()));
+    let _ = store_state(
+        layout,
+        &State {
+            active: Some(ActiveRecord {
+                name: name.to_string(),
+                baseline,
+            }),
+        },
+    );
+}
+
 fn default_name(last_modified: Option<SystemTime>) -> String {
     let dt: chrono::DateTime<chrono::Local> = last_modified
         .unwrap_or_else(SystemTime::now)
@@ -1508,6 +1531,18 @@ impl Engine {
         }
         let stamp = stamp();
 
+        // 2 bis. Déjà la save active ? Alors inutile d'extraire quoi que ce soit.
+        if layout.live.is_dir()
+            && let Ok(fp) = dir_fingerprint(&layout.live, &mut |_| {})
+            && fp == target_fp
+        {
+            remember_active(layout, &target_slot, latest_modified(&layout.live));
+            return Ok(LoadOutcome {
+                loaded: target_slot,
+                archived: Archived::AlreadyActive,
+            });
+        }
+
         // 3. Extraction dans un dossier temporaire voisin, puis
         //    vérification : même empreinte que l'archive.
         report(Step::Extract, 0.0);
@@ -1555,16 +1590,7 @@ impl Engine {
             // C'est déjà la save active : rien à changer, on retient
             // seulement le nom choisi.
             discard_staging(layout, &staging);
-            let baseline = live.last_modified.map(secs).unwrap_or_else(|| secs(SystemTime::now()));
-            let _ = store_state(
-                layout,
-                &State {
-                    active: Some(ActiveRecord {
-                        name: target_slot.clone(),
-                        baseline,
-                    }),
-                },
-            );
+            remember_active(layout, &target_slot, live.last_modified);
             return Ok(LoadOutcome {
                 loaded: target_slot,
                 archived: Archived::AlreadyActive,
