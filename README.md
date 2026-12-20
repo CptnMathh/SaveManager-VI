@@ -28,21 +28,28 @@ You have several saves ("Jason", "Jordanne", "100%", "Cheated Save"…) but the 
    └─ Current\       ← the waiting room: old versions and replaced saves
 ```
 
-3. **Load** a save: the current one is secured first, then the new one is extracted and verified before it takes its place.
-4. **Archive** the current save: it is zipped under the **name of the active save**.
+3. **Load** a save: that's the only thing you have to do. The save currently in the game is **automatically zipped and put aside under its own name** first, then the one you picked is extracted, verified and put in place. Nothing to zip by hand.
+4. The "Archive current save" button is optional: it only saves the current progress right now, without switching.
+
+### Example
+
+- **Math** plays for 5 days, then closes the game.
+- His partner opens SaveManager and loads **Jordanne**. "Math" is zipped and put aside automatically, "Jordanne" is put in place.
+- She plays for 3 weeks. Then Math loads **Math** again: "Jordanne" is saved automatically, and Math finds his save exactly as he left it.
+- From time to time he loads **Cheat** to have fun. When he goes back to "Math", his progress is still there.
+
+The very first time, the save already in the game folder is unknown to the manager: it is put aside under a default name (its date, e.g. `Save 2026-12-20 00-51-19`). Rename it once (for example to "Math") and that's it.
 
 ### The active save, detected by its content
 
 SaveManager compares the real content (a SHA-256 fingerprint of every file) of your game folder with your zips. Even if you copy a save by hand, it recognizes it.
 
-| What it sees | What it shows | What happens when you archive |
+| What it sees | What it shows | What happens when you switch (or archive) |
 |---|---|---|
 | Identical to a zip in `Saves` | **ACTIVE** | Nothing to archive |
 | Identical to an old version | **OLD VERSION** | Nothing to archive |
 | A known save, played since | **MODIFIED** | The zip with the same name is updated, the old one goes to `Current` |
 | Matches nothing | **UNKNOWN** | New zip named after its date (`Save 2026-12-20 00-51-19`), can be renamed afterwards |
-
-Example: you rename a save "100%" and load it. You play, then archive: it is saved as "100%". You load "Jason": "Jason" becomes the active save.
 
 ### Zips made from anywhere
 
@@ -75,8 +82,8 @@ Both `/` and `\` paths, upper/lower case, macOS junk (`__MACOSX`, `.DS_Store`) a
 
 | Action | Effect |
 |---|---|
-| **Load** | Replaces the game's save with this one |
-| **Archive current save** | Zips the game's save into `Saves` |
+| **Load** | Puts the current save aside automatically (under its own name), then replaces it with this one |
+| **Archive current save** | Optional: saves the current progress now, without switching |
 | **Add a .zip** | Copies an external zip into `Saves` (never overwrites) |
 | **Rename** | Renames a zip in `Saves` (never overwrites) |
 | **Saves / Current** | Opens the folder in Explorer |

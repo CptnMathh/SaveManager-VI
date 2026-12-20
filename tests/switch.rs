@@ -967,3 +967,54 @@ fn zip_names_with_odd_characters_survive() {
     assert_eq!(status(&mut e, &layout), LiveStatus::Saved("Odd".into()));
     assert_eq!(read_tree(&layout.live).len(), 3);
 }
+
+/// L'histoire d'un couple : chacun joue sa save, change de save en
+/// lançant le gestionnaire, et retrouve exactement sa progression.
+#[test]
+fn two_players_and_a_cheat_save_each_get_their_progress_back() {
+    let (_root, layout) = setup();
+    let mut e = Engine::new();
+    let sav = "0009/user/SARC0001/v11/x.sav";
+    let math = layout.saves.join("Math.zip");
+    make_zip(&math, &[("0009/user/Player~aa/v1/data.bin", b"start"), (sav, b"math-0")]);
+    let jordanne = layout.saves.join("Jordanne.zip");
+    make_zip(&jordanne, &[("0009/user/Player~bb/v1/data.bin", b"start"), (sav, b"jordanne-0")]);
+    let cheat = layout.saves.join("Cheat.zip");
+    make_zip(&cheat, &[("0009/user/Player~cc/v1/data.bin", b"start"), (sav, b"cheat-0")]);
+
+    // Math joue cinq jours.
+    load(&mut e, &layout, &math).unwrap();
+    play(&layout.live, sav, b"math-5-days");
+    let math_played = fp_dir(&layout.live);
+
+    // Sa conjointe choisit « Jordanne » : Math est mis de côté tout seul.
+    let out = load(&mut e, &layout, &jordanne).unwrap();
+    assert_eq!(out.archived, Archived::Updated("Math".into()));
+    assert_eq!(fp_zip(&math), math_played);
+    play(&layout.live, sav, b"jordanne-3-weeks");
+    let jordanne_played = fp_dir(&layout.live);
+
+    // Retour à « Math » : Jordanne est mise de côté, Math est comme il l'a laissé.
+    let out = load(&mut e, &layout, &math).unwrap();
+    assert_eq!(out.archived, Archived::Updated("Jordanne".into()));
+    assert_eq!(fp_dir(&layout.live), math_played);
+    assert_eq!(fp_zip(&jordanne), jordanne_played);
+
+    // Un petit tour par « Cheat », puis retour à Math.
+    play(&layout.live, sav, b"math-6-days");
+    let math_more = fp_dir(&layout.live);
+    let out = load(&mut e, &layout, &cheat).unwrap();
+    assert_eq!(out.archived, Archived::Updated("Math".into()));
+    play(&layout.live, sav, b"cheat-money");
+    load(&mut e, &layout, &math).unwrap();
+    assert_eq!(fp_dir(&layout.live), math_more);
+    assert_eq!(status(&mut e, &layout), LiveStatus::Saved("Math".into()));
+
+    // Et Jordanne n'a pas bougé.
+    load(&mut e, &layout, &jordanne).unwrap();
+    assert_eq!(fp_dir(&layout.live), jordanne_played);
+
+    // Toutes les saves sont toujours là, aucune en double.
+    let zips: Vec<String> = names(&layout.saves);
+    assert_eq!(zips, vec!["Cheat.zip", "Jordanne.zip", "Math.zip"]);
+}
