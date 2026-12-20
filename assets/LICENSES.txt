@@ -1,0 +1,6 @@
+Polices embarquées (SIL Open Font License 1.1) :
+- Anton          (c) The Anton Project Authors         https://github.com/googlefonts/AntonFont
+- Barlow         (c) The Barlow Project Authors        https://github.com/jpt/barlow
+- Fira Sans      (c) The Mozilla Foundation, Telefonica S.A.
+- Oswald         (c) The Oswald Project Authors        https://github.com/googlefonts/OswaldFont
+Texte de la licence : https://openfontlicense.org
